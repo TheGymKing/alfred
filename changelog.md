@@ -1,5 +1,92 @@
 # Changelog
 
+## 2026.11.24
+@ 2026-11-24
+
+### Alfred is now available for Firefox!
+
+### Fixes
+Shopify updated parts of its admin, which broke two things in Alfred. Both are fixed:
+
+- Select all, Deselect all and the clear button on the Themes page.
+- The Theme inspector setting for the theme editor.
+
+## 2026.11.05
+@ 2026-11-05
+
+### Copy App Review Links
+Every app listing on the Shopify App Store now has a row of Alfred buttons under Install.
+
+- Review link copies the link that opens the app's review form, `#modal-show=WriteReviewModal` and all, ready to send to a merchant.
+- Client ID copies the app's client ID.
+The Compare button sits in the same row now. Switch the copy buttons on or off anytime with Listing Actions under App Store features in Alfred's settings.
+
+
+<video controls muted playsinline src="https://bucket.alfred.uptek.com/alfred-listing-actions.mp4"></video>
+
+### A Lighter Alfred
+Hiding Sidekick no longer plays a dust, glass or paper effect. Those easter eggs took up almost half a megabyte, so they're gone to keep Alfred quick to download and load.
+
+
+## 2026.10.29
+@ 2026-10-29
+
+### Permissions Always Show on Request Access
+On the Dev Dashboard's Request access page, the Permissions list sometimes loaded as an empty box. It's a Chrome display glitch on Shopify's page that happens with or without Alfred. With presets on, Alfred now spots the empty card and redraws it, so your permissions are always there to pick from.
+
+
+### Restore Right-Click Retired
+Restore right-click has been removed. It re-enabled right-click and text selection on stores that block them, but it reached well beyond Shopify stores and broke more than it fixed.
+
+
+### Farewell, Mantle
+Mantle has shut down, so the Mantle URL is gone from the hotlink window. Preset hotlinks started life as Mantle custom actions, letting you request collaborator access straight from your Mantle dashboard. Thank you to the Mantle team for building something so many of us relied on every day.
+
+Hotlinks live on: the hotlink window now shows a single link you can bookmark or share anywhere.
+
+
+## 2026.10.28
+@ 2026-10-28
+
+### Delete Themes in Bulk
+You can now delete themes in bulk. Each theme in your library on the Themes page has a checkbox, so you can pick a few or select them all at once. Your live theme always stays untouched.
+
+
+<video controls muted playsinline src="https://bucket.alfred.uptek.com/alfred-theme-bulk-delete.mp4"></video>
+
+## 2026.10.18
+@ 2026-10-18
+
+### Activity Timeline Is Back
+The timeline is back at the bottom of product, collection, page, blog, and blog post screens in the Shopify admin. It shows who changed what and when, marks changes made by apps, and folds bulk publishes into a single row.
+
+If you turned it off before, it stays off. Switch it on or off anytime under Shopify Admin in Alfred's settings.
+
+
+<video controls muted playsinline src="https://bucket.alfred.uptek.com/alfred-activity-timeline.mp4"></video>
+
+## 2026.10.17
+@ 2026-10-17
+
+### Copy Buttons on Theme Rollouts
+The ID and Preview URL copy buttons on a scheduled rollout no longer overlap Edit theme. They now sit on their own row below it, like on your other themes.
+
+
+## 2026.10.16
+@ 2026-10-16
+
+### Hide or Move Sidekick
+Shopify's floating Sidekick bar can now get out of your way. Hover the bar to reveal two buttons at its ends: the arrow moves Sidekick into the admin sidebar, just above Settings, and the × hides it completely.
+
+Watch closely when you hide it: there's a small easter egg, and it's not the same every time.
+
+In the sidebar, click Sidekick to open it as a panel on the right, or use the button beside it to put the floating bar back.
+
+Your choice applies to every admin tab, and you can change it any time under Shopify Admin in Alfred's settings.
+
+
+<video controls muted playsinline src="https://bucket.alfred.uptek.com/alfred-sidekick.mp4"></video>
+
 ## 2026.10.10
 @ 2026-10-10
 

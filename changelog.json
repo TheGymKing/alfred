@@ -1,5 +1,185 @@
 [
   {
+    "version": "2026.11.24",
+    "date": "2026-11-24",
+    "changes": [
+      {
+        "type": "heading",
+        "content": "Alfred is now available for Firefox!"
+      },
+      {
+        "type": "heading",
+        "content": "Fixes"
+      },
+      {
+        "type": "paragraph",
+        "content": "Shopify updated parts of its admin, which broke two things in Alfred. Both are fixed:"
+      },
+      {
+        "type": "list",
+        "content": [
+          "Select all, Deselect all and the clear button on the Themes page.",
+          "The Theme inspector setting for the theme editor."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "2026.11.05",
+    "date": "2026-11-05",
+    "changes": [
+      {
+        "type": "heading",
+        "content": "Copy App Review Links"
+      },
+      {
+        "type": "paragraph",
+        "content": "Every app listing on the Shopify App Store now has a row of Alfred buttons under Install."
+      },
+      {
+        "type": "list",
+        "content": [
+          "Review link copies the link that opens the app's review form, `#modal-show=WriteReviewModal` and all, ready to send to a merchant.",
+          "Client ID copies the app's client ID."
+        ]
+      },
+      {
+        "type": "paragraph",
+        "content": "The Compare button sits in the same row now. Switch the copy buttons on or off anytime with Listing Actions under App Store features in Alfred's settings."
+      },
+      {
+        "type": "video",
+        "content": "https://bucket.alfred.uptek.com/alfred-listing-actions.mp4"
+      },
+      {
+        "type": "heading",
+        "content": "A Lighter Alfred"
+      },
+      {
+        "type": "paragraph",
+        "content": "Hiding Sidekick no longer plays a dust, glass or paper effect. Those easter eggs took up almost half a megabyte, so they're gone to keep Alfred quick to download and load."
+      }
+    ]
+  },
+  {
+    "version": "2026.10.29",
+    "date": "2026-10-29",
+    "changes": [
+      {
+        "type": "heading",
+        "content": "Permissions Always Show on Request Access"
+      },
+      {
+        "type": "paragraph",
+        "content": "On the Dev Dashboard's Request access page, the Permissions list sometimes loaded as an empty box. It's a Chrome display glitch on Shopify's page that happens with or without Alfred. With presets on, Alfred now spots the empty card and redraws it, so your permissions are always there to pick from."
+      },
+      {
+        "type": "heading",
+        "content": "Restore Right-Click Retired"
+      },
+      {
+        "type": "paragraph",
+        "content": "Restore right-click has been removed. It re-enabled right-click and text selection on stores that block them, but it reached well beyond Shopify stores and broke more than it fixed."
+      },
+      {
+        "type": "heading",
+        "content": "Farewell, Mantle"
+      },
+      {
+        "type": "paragraph",
+        "content": "Mantle has shut down, so the Mantle URL is gone from the hotlink window. Preset hotlinks started life as Mantle custom actions, letting you request collaborator access straight from your Mantle dashboard. Thank you to the Mantle team for building something so many of us relied on every day."
+      },
+      {
+        "type": "paragraph",
+        "content": "Hotlinks live on: the hotlink window now shows a single link you can bookmark or share anywhere."
+      }
+    ]
+  },
+  {
+    "version": "2026.10.28",
+    "date": "2026-10-28",
+    "changes": [
+      {
+        "type": "heading",
+        "content": "Delete Themes in Bulk"
+      },
+      {
+        "type": "paragraph",
+        "content": "You can now delete themes in bulk. Each theme in your library on the Themes page has a checkbox, so you can pick a few or select them all at once. Your live theme always stays untouched."
+      },
+      {
+        "type": "video",
+        "content": "https://bucket.alfred.uptek.com/alfred-theme-bulk-delete.mp4"
+      }
+    ]
+  },
+  {
+    "version": "2026.10.18",
+    "date": "2026-10-18",
+    "changes": [
+      {
+        "type": "heading",
+        "content": "Activity Timeline Is Back"
+      },
+      {
+        "type": "paragraph",
+        "content": "The timeline is back at the bottom of product, collection, page, blog, and blog post screens in the Shopify admin. It shows who changed what and when, marks changes made by apps, and folds bulk publishes into a single row."
+      },
+      {
+        "type": "paragraph",
+        "content": "If you turned it off before, it stays off. Switch it on or off anytime under Shopify Admin in Alfred's settings."
+      },
+      {
+        "type": "video",
+        "content": "https://bucket.alfred.uptek.com/alfred-activity-timeline.mp4"
+      }
+    ]
+  },
+  {
+    "version": "2026.10.17",
+    "date": "2026-10-17",
+    "changes": [
+      {
+        "type": "heading",
+        "content": "Copy Buttons on Theme Rollouts"
+      },
+      {
+        "type": "paragraph",
+        "content": "The ID and Preview URL copy buttons on a scheduled rollout no longer overlap Edit theme. They now sit on their own row below it, like on your other themes."
+      }
+    ]
+  },
+  {
+    "version": "2026.10.16",
+    "date": "2026-10-16",
+    "changes": [
+      {
+        "type": "heading",
+        "content": "Hide or Move Sidekick"
+      },
+      {
+        "type": "paragraph",
+        "content": "Shopify's floating Sidekick bar can now get out of your way. Hover the bar to reveal two buttons at its ends: the arrow moves Sidekick into the admin sidebar, just above Settings, and the × hides it completely."
+      },
+      {
+        "type": "paragraph",
+        "content": "Watch closely when you hide it: there's a small easter egg, and it's not the same every time."
+      },
+      {
+        "type": "paragraph",
+        "content": "In the sidebar, click Sidekick to open it as a panel on the right, or use the button beside it to put the floating bar back."
+      },
+      {
+        "type": "paragraph",
+        "content": "Your choice applies to every admin tab, and you can change it any time under Shopify Admin in Alfred's settings."
+      },
+      {
+        "type": "video",
+        "content": "https://bucket.alfred.uptek.com/alfred-sidekick.mp4"
+      }
+    ]
+  },
+  {
     "version": "2026.10.10",
     "date": "2026-10-10",
     "changes": [

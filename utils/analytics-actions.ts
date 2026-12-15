@@ -96,12 +96,18 @@ export const ANALYTICS_ACTIONS = [
   'storefront.cartograph.credit_click',
 
   // Admin
+  'admin.timeline.view',
+  'admin.timeline.credit_click',
   'admin.theme_list.preview_url_copy',
   'admin.theme_list.id_copy',
+  'admin.theme_list.theme_remove',
   'admin.theme_editor.panel_resize',
   'admin.theme_editor.inspector_disable',
   'admin.collection_items.filter',
   'admin.collection_items.matches_select',
+  'admin.sidekick.placement_switch',
+  'admin.sidekick.placement_apply',
+  'admin.sidekick.open',
 
   // Dev Dashboard
   'dev.collaborator_access.preset_apply',
@@ -128,6 +134,8 @@ export const ANALYTICS_ACTIONS = [
   'apps.compare.export',
   'apps.compare.share',
   'apps.compare.credit_click',
+  'apps.listing_actions.review_link_copy',
+  'apps.listing_actions.client_id_copy',
 
   // Options and system
   'options.review_request.credit_click',
@@ -231,13 +239,23 @@ export const TIME_SAVINGS: Record<AnalyticsAction, number | ((metadata?: Record<
   'storefront.cartograph.variant_switch': 120,
   'storefront.cartograph.json_inspect': 45,
   'storefront.cartograph.credit_click': 0,
+  'admin.timeline.view': 30,
+  'admin.timeline.credit_click': 0,
   'admin.theme_list.preview_url_copy': 10,
   'admin.theme_list.id_copy': 10,
+  // Covers opening each theme's menu, clicking Delete and confirming by hand, per theme removed.
+  'admin.theme_list.theme_remove': (metadata) => Number(metadata?.count ?? 1) * 15,
   'admin.theme_editor.panel_resize': 3,
   'admin.theme_editor.inspector_disable': 3,
   'admin.collection_items.filter': 10,
   // Each match is one checkbox the merchant didn't have to find and tick.
   'admin.collection_items.matches_select': (metadata) => 5 * (Number(metadata?.count) || 0),
+  // Most of the time saved is in admin visits without the floating bar in the
+  // way, so it sits on placement_apply, which fires on each admin page load.
+  // Opening from the sidebar spares a trip to Settings to unhide it.
+  'admin.sidekick.placement_switch': 0,
+  'admin.sidekick.placement_apply': 5,
+  'admin.sidekick.open': 3,
   'dev.collaborator_access.preset_apply': (metadata) => {
     return 45 + (metadata?.has_custom_message ? 20 : 0);
   },
@@ -262,10 +280,14 @@ export const TIME_SAVINGS: Record<AnalyticsAction, number | ((metadata?: Record<
   'apps.compare.export': 60,
   'apps.compare.share': 30,
   'apps.compare.credit_click': 0,
+  'apps.listing_actions.review_link_copy': 15,
+  'apps.listing_actions.client_id_copy': 20,
   'options.review_request.credit_click': 0,
   'system.extension.ping': 0
 };
 
 export const COOLDOWN_MS: Partial<Record<AnalyticsAction, number>> = {
-  'popup.theme.detect': 5 * 60 * 1000
+  'popup.theme.detect': 5 * 60 * 1000,
+  // Fires on every full admin load; once a day is enough to count who uses each placement.
+  'admin.sidekick.placement_apply': 24 * 60 * 60 * 1000
 };

@@ -33,10 +33,11 @@ declare namespace ContextMenu {
   type ClickHandler = (info: chrome.contextMenus.OnClickData, tab?: chrome.tabs.Tab) => void;
 }
 
+declare type SidekickMode = 'default' | 'sidebar' | 'hidden';
+
 declare interface AlfredSettings {
   general?: {
     analytics?: boolean;
-    restoreRightClick?: boolean;
     openChangelogOnUpdate?: boolean;
   };
   themeCustomizer?: {
@@ -65,6 +66,7 @@ declare interface AlfredSettings {
     searchIndexing?: boolean;
     enhancedPartnerPages?: boolean;
     compareApps?: boolean;
+    listingActions?: boolean;
   };
   collaboratorAccess?: {
     presets?: boolean;
@@ -76,6 +78,9 @@ declare interface AlfredSettings {
     warnBeforeClosingCodeEditor?: boolean;
     themeListUtils?: boolean;
     collectionItemsFilter?: boolean;
+    themeListBulkDelete?: boolean;
+    timeline?: boolean;
+    sidekick?: SidekickMode;
   };
 }
 

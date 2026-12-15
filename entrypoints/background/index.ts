@@ -4,14 +4,14 @@ import { checkLinkStatus } from './linkStatus';
 import { startHeartbeat } from './heartbeat';
 import { keyFor } from '@/entrypoints/popup/stores/tabState';
 import { getUninstallUrl, trackAction } from '@/utils/analytics';
-import type { RuntimeMessage } from '@/utils/messages';
+import type { RuntimeMessage, TabMessage, ThemeDeleteResponse } from '@/utils/messages';
 import { saveReturnUrl, isValidReturnUrl } from '@/utils/storefrontPasswordRedirect';
 import { refreshThemesCacheIfNeeded } from '@/utils/themesCache';
 import { captureOrganizationId } from '@/entrypoints/collaborator-access.content/presets';
 import { getSettings, isEnabled, watchSettings } from '@/utils/settings';
 
 // Updates to a silent release skip the changelog tab
-const SILENT_RELEASE = false;
+const SILENT_RELEASE = true;
 
 export default defineBackground(() => {
   // The uninstall URL carries the analytics opt-in, so refresh it whenever settings change
@@ -99,11 +99,11 @@ export default defineBackground(() => {
     void registerShortcuts();
   });
 
-  // Single message dispatcher: tracking events from content scripts, and link
-  // HTTP status checks for the popup. Fetching statuses here (not in the popup)
-  // keeps checks alive after the popup closes and uses host permissions to read
-  // cross-origin status codes. Returning true keeps the channel open for the
-  // async sendResponse.
+  // Single message dispatcher: tracking events from content scripts and link
+  // HTTP status checks for the popup. Fetching statuses here
+  // (not in the popup) keeps checks alive after the popup closes and uses host
+  // permissions to read cross-origin status codes. Returning true keeps the
+  // channel open for the async sendResponse.
   browser.runtime.onMessage.addListener((rawMessage: unknown, sender, sendResponse) => {
     // Only honor messages from the extension's own contexts (popup/content scripts).
     if (sender.id !== browser.runtime.id) return false;
@@ -120,6 +120,25 @@ export default defineBackground(() => {
 
     if (message.type === 'check_link_status' && typeof message.url === 'string') {
       checkLinkStatus(message.url).then(sendResponse);
+      return true;
+    }
+
+    // The theme list's iframe can't send the admin's authenticated request itself, so the
+    // admin page in the same tab does it (shopify-admin.content/theme-delete.ts). Only that iframe
+    // may ask: Alfred's content scripts also run in admin's other frames, such as third-party apps'.
+    if (
+      message.type === 'delete_theme' &&
+      sender.tab?.id !== undefined &&
+      sender.url?.startsWith('https://online-store-web.shopifyapps.com/') &&
+      /^\d+$/.test(message.themeId)
+    ) {
+      const tabMessage: TabMessage = { action: 'delete_theme', themeId: message.themeId };
+      browser.tabs.sendMessage(sender.tab.id, tabMessage, { frameId: 0 }).then(sendResponse, () =>
+        sendResponse({
+          ok: false,
+          error: "Alfred couldn't reach the admin page. Reload it and try again."
+        } satisfies ThemeDeleteResponse)
+      );
       return true;
     }
     return false;

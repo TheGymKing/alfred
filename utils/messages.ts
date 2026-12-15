@@ -11,6 +11,8 @@ import type { AnalyticsAction } from './analytics-actions';
 /** Tab-directed actions that carry no payload. */
 type PayloadlessTabAction =
   | 'open_cartograph'
+  /** Lets the page ask the content script for one clipboard write (see `copyBridge`). */
+  | 'arm_copy'
   | 'get_theme'
   | 'get_shopify_context'
   | 'sniff_shopify'
@@ -37,7 +39,12 @@ export interface TabActionPayloads {
   scroll_to_heading: { index: number };
   highlight_images: { enabled: boolean };
   scroll_to_image: { index: number };
+  /** Sent to the admin's top frame only, which has the session the delete needs. */
+  delete_theme: { themeId: string };
 }
+
+/** How a `delete_theme` request ended, as answered by the admin's top frame. */
+export type ThemeDeleteResponse = { ok: true } | { ok: false; error: string };
 
 export type TabAction = PayloadlessTabAction | keyof TabActionPayloads;
 
@@ -72,7 +79,12 @@ export type RuntimeMessage =
       action: AnalyticsAction;
       metadata?: Record<string, unknown> | undefined;
     }
-  | { type: 'check_link_status'; url: string };
+  | { type: 'check_link_status'; url: string }
+  /**
+   * Deletes a theme for the theme list, which runs in Shopify's Online Store iframe. Relayed to
+   * the admin's top frame of the sender's tab. Answered with a `ThemeDeleteResponse`.
+   */
+  | { type: 'delete_theme'; themeId: string };
 
 /**
  * Sends a typed message to the background service worker. Async so an

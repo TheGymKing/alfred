@@ -10,7 +10,6 @@ export type ResolvedSettings = {
 export const defaultSettings: ResolvedSettings = {
   general: {
     analytics: true,
-    restoreRightClick: true,
     openChangelogOnUpdate: true
   },
   themeCustomizer: {
@@ -38,7 +37,8 @@ export const defaultSettings: ResolvedSettings = {
   appStore: {
     searchIndexing: true,
     enhancedPartnerPages: true,
-    compareApps: true
+    compareApps: true,
+    listingActions: true
   },
   collaboratorAccess: {
     presets: true,
@@ -47,7 +47,10 @@ export const defaultSettings: ResolvedSettings = {
   admin: {
     warnBeforeClosingCodeEditor: true,
     themeListUtils: true,
-    collectionItemsFilter: true
+    collectionItemsFilter: true,
+    themeListBulkDelete: true,
+    timeline: true,
+    sidekick: 'default'
   }
 };
 

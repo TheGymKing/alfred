@@ -13,6 +13,11 @@ running `copy(document.body.outerHTML)` in DevTools with that frame selected.
 The iframe navigates client-side, so per-page features re-check the path on
 `wxt:locationchange`.
 
+A click from code on the input inside Shopify's `s-checkbox` toggles it twice:
+the click also reaches the component's host handler, which clicks the input
+again a microtask later. Click the host instead (`setCheckboxChecked` in
+`theme-list-bulk-delete.util.ts`).
+
 ## Dev & Build
 
 - `bun run dev` launches `CHROME_TESTING_BINARY` (from `.env`) against the
@@ -24,6 +29,37 @@ The iframe navigates client-side, so per-page features re-check the path on
   `.env` at the new binary
 - `bun run build` starts with `rm -rf .output`, which also deletes the dev
   build (`.output/chrome-mv3-dev`) that Chrome may have loaded unpacked
+
+## Firefox
+
+`bun run build:firefox` writes `.output/firefox-mv3`; Chrome and Edge share
+`.output/chrome-mv3`. Code that must differ branches on
+`import.meta.env.FIREFOX`. Edge has no build flag: `utils/constants.ts` picks its
+store URL from the user agent. What Firefox does differently:
+
+- It builds as MV3 (`manifestVersion: 3` in `wxt.config.ts`). WXT's MV2 default
+  inlines `injectScript()` code, which a strict page CSP blocks.
+- Content scripts see the page through Xray wrappers. An element class they
+  register with `customElements.define` throws "Permission denied" for the
+  page's own scripts, and properties the page sets on elements (web component
+  props, React internals) are invisible. Use attributes and events, or the
+  main-world bridge (`utils/mainWorldBridge.ts`).
+- The background is an event page that Firefox can suspend. Listeners register
+  synchronously at startup, and a context menu click that wakes it waits for
+  the menus to register again (`holdClicksUntil` in `utils/contextMenu.ts`).
+- A page's user activation runs out while the context menu is open, so a
+  main-world `navigator.clipboard.writeText` can be refused. The "Copy ..."
+  shortcuts fall back to the content script, which holds `clipboardWrite`
+  (Firefox manifest only) and writes once per menu click (`createCopyGate` in
+  `utils/mainWorldBridge.ts`).
+- Analytics needs Firefox's own data-collection consent
+  (`data_collection_permissions` in the manifest, `hasDataConsent` in
+  `utils/analytics.ts`), and events leave without page URLs or domains.
+- `-webkit-` only CSS does nothing: scrollbars get `scrollbar-width`, and a
+  layout that leans on Chrome's table or flex quirks needs a look in Firefox.
+- The manifest version drops leading zeros (`2026.11.5`), which AMO requires.
+- `bunx web-ext lint -s .output/firefox-mv3` runs Mozilla's validator, as CI
+  does.
 
 ## Testing
 
@@ -65,8 +101,9 @@ them additive: new columns need defaults, and drops or renames wait for a later
 release. D1 runs on the Workers Free plan: 100,000 rows written and 5 million
 read per day, reset at 00:00 UTC. Past either limit every query fails,
 including `/track`'s inserts, until the reset. A write also writes one row per
-index whose column it sets, so an event insert costs 3 rows. Bulk writes
-(backfills, imports) take a row budget and run once per UTC day, like
+index whose column it sets, and the `id` primary key has its own index, so an
+event insert costs 4 rows. Bulk writes (backfills, imports) take a row budget
+and run once per UTC day, like
 `scripts/backfill-event-names.ts`. Query with
 `bunx wrangler d1 execute alfred-events --remote -c worker/wrangler.jsonc --command "..."`,
 bounding `created_at` (ISO text) with
@@ -103,15 +140,15 @@ separates the three levels, so `action.split('.')` is always
 - Never rename a shipped event without adding its old name to
   `LEGACY_ACTIONS` (`utils/analytics-legacy.ts`). Installed builds keep sending
   old names, so the Worker upgrades them on arrival and keeps the original in
-  `events.legacy_action`. The same rules drive `scripts/backfill-event-names.ts`
-  and the Supabase import. To count across a rename, match `action` or
-  `legacy_action`.
+  `events.legacy_action`. The same rules drive `scripts/backfill-event-names.ts`.
+  To count across a rename, match `action` or `legacy_action`.
 
 ### Adding an event
 
 1. Name it by the rules above, then add it to `ANALYTICS_ACTIONS` and its
    seconds saved to `TIME_SAVINGS` (a function of metadata when variants save
-   different time). TypeScript requires both.
+   different time). TypeScript requires both. Seconds saved also count toward
+   the review nudge (`utils/successNudge.ts`), opted-out users included.
 2. Fire it from where the UI runs:
    - Popup, Options and background: `trackAction(action, metadata)`.
    - Popup tab views: `trackViewOnce(action, ready, metadata)`
@@ -123,8 +160,8 @@ separates the three levels, so `action.split('.')` is always
      `main.content.ts` drops names that are not in the list.
 3. Keep metadata flat: values are strings, numbers, booleans or null. The
    Worker drops events with nested objects, arrays or a body over 16 KB.
-4. Optional: `COOLDOWN_MS` to rate-limit a noisy event, and `STRONG_ACTIONS`
-   (`utils/successNudge.ts`) if it should count toward the review nudge.
+4. Optional: `COOLDOWN_MS` to rate-limit a noisy event. Events it skips
+   count toward neither analytics nor the nudge.
 
 `trackAction` skips users who turned analytics off. In dev it only logs
 `[Dev Mode] Event not sent:` to the console, which is how to check a new event.
