@@ -1,0 +1,557 @@
+import { Toast } from '@/utils/toast';
+import { isShopifyStorefront } from '@/utils/shopifyDetection';
+import { COPY_BRIDGE, createBridgeClient, createBridgeServer, type CopyBridgeMethods } from '@/utils/mainWorldBridge';
+import type { AnalyticsAction } from '@/utils/analytics-actions';
+
+// Chrome injects this straight into the page's own world. It used to be added
+// as a <script src="chrome-extension://..."> tag, which pages can block (the
+// new Shopify admin did: "Failed to load script: .../alfred-main-world.js").
+export default defineContentScript({
+  matches: ['<all_urls>'],
+  runAt: 'document_start',
+  world: 'MAIN',
+  main() {
+    const alfredWin = () => window as unknown as WindowWithAlfred;
+
+    const copyBridge = createBridgeClient<CopyBridgeMethods>(COPY_BRIDGE, 2000);
+
+    /** Dispatches an analytics event for the content script to relay. */
+    const track = (action: AnalyticsAction, metadata?: Record<string, unknown>) => {
+      window.dispatchEvent(new CustomEvent('alfred:track', { detail: metadata ? { action, metadata } : { action } }));
+    };
+
+    /** Metadata shared by every tracked action. */
+    const pageMetadata = (pageType?: string) => ({
+      page_url: window.location.href,
+      page_type: pageType ?? alfredWin().__st?.p ?? 'other',
+      shop_domain: window.location.hostname
+    });
+
+    /** Guard preamble shared by every action: toast + false when not on a Shopify store. */
+    const requireShopify = (): boolean => {
+      if (!alfredWin().Alfred.isShopify()) {
+        Toast.error('Not a Shopify store');
+        return false;
+      }
+      return true;
+    };
+
+    /** Shared catch tail: log the error, toast the user, signal failure. */
+    const handleError = (error: unknown, logMsg: string, toastMsg: string): false => {
+      console.error(logMsg, error);
+      Toast.error(toastMsg);
+      return false;
+    };
+
+    // Define alfred utils in the global scope
+    (window as unknown as WindowWithAlfred).Alfred = {
+      // Settings
+
+      // Toast notifications
+      Toast,
+
+      // Store the last right-clicked element
+      _lastRightClickedElement: null as HTMLElement | null,
+
+      // Initialize the context menu listener
+      _initContextMenuListener: () => {
+        document.addEventListener(
+          'contextmenu',
+          (event) => {
+            (window as unknown as WindowWithAlfred).Alfred._lastRightClickedElement = event.target as HTMLElement;
+          },
+          true
+        );
+      },
+
+      _initThemeRequestHandler: () => {
+        // Serve the popup's theme/context queries. Results are JSON round-tripped
+        // because Shopify globals can hold non-cloneable values (DataCloneError).
+        const jsonClone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+        createBridgeServer('alfred', {
+          getTheme: () => jsonClone(alfredWin().Alfred.getTheme()),
+          getShopifyContext: () => jsonClone(alfredWin().Alfred.getShopifyContext())
+        });
+      },
+
+      /**
+       * Check if the current page is a Shopify store
+       */
+      isShopify: () => {
+        const win = window as unknown as WindowWithAlfred;
+        return isShopifyStorefront(win);
+      },
+
+      /**
+       * Get Shopify theme information
+       * @returns {object} Theme information object
+       */
+      getTheme: () => {
+        const win = window as unknown as WindowWithAlfred;
+        if (!win.Alfred.isShopify()) {
+          return {
+            isShopify: false,
+            theme: null,
+            shop: null
+          };
+        }
+
+        const shopify = win.Shopify;
+
+        // Return the theme data directly from Shopify global object
+        return {
+          isShopify: true,
+          theme: shopify?.theme ?? null,
+          shop: shopify?.shop ?? null
+        };
+      },
+
+      /**
+       * Snapshot of the Shopify globals the Overview tab reads. All fields are
+       * defensive: themes and headless setups omit pieces of window.Shopify.
+       */
+      getShopifyContext: () => {
+        const win = window as unknown as WindowWithAlfred;
+        const shopify = win.Shopify as
+          | {
+              shop?: string;
+              locale?: string;
+              country?: string;
+              designMode?: boolean;
+              currency?: { active?: string };
+              routes?: { root?: string };
+              theme?: { role?: string };
+            }
+          | undefined;
+        const analyticsPage = (
+          window as unknown as {
+            ShopifyAnalytics?: { meta?: { page?: { pageType?: string; resourceId?: number | string } } };
+          }
+        ).ShopifyAnalytics?.meta?.page;
+        if (!shopify) {
+          return {
+            isShopify: false,
+            pageType: null,
+            resourceId: null,
+            shop: null,
+            locale: null,
+            currency: null,
+            country: null,
+            marketRoot: null,
+            themeRole: null,
+            designMode: false
+          };
+        }
+        return {
+          isShopify: true,
+          pageType: analyticsPage?.pageType ?? null,
+          resourceId: analyticsPage?.resourceId != null ? String(analyticsPage.resourceId) : null,
+          shop: shopify.shop ?? null,
+          locale: shopify.locale ?? null,
+          currency: shopify.currency?.active ?? null,
+          country: shopify.country ?? null,
+          marketRoot: shopify.routes?.root ?? null,
+          themeRole: shopify.theme?.role ?? null,
+          designMode: !!shopify.designMode
+        };
+      },
+
+      /**
+       * Get the shop name from the Shopify domain
+       * @returns {string} Shop name
+       */
+      getShopName: () => {
+        const win = window as unknown as WindowWithAlfred;
+        return (win.Shopify?.shop ?? '').replace('.myshopify.com', '');
+      },
+
+      /**
+       * Write text to clipboard with fallback method
+       * @param {string} text - The text to write to clipboard
+       * @returns {Promise<boolean>}
+       */
+      writeToClipboard: async (text: string): Promise<boolean> => {
+        try {
+          // Focus the document before writing to clipboard
+          if (!document.hasFocus()) {
+            window.focus();
+          }
+
+          try {
+            await navigator.clipboard.writeText(text);
+            return true;
+          } catch {
+            // Firefox refuses once the page's user activation has run out, which the time spent
+            // in the context menu can do. The content script may still write there.
+            if (await copyBridge.call('copy', text).catch(() => false)) return true;
+
+            // Last resort: select the text in a textarea and use document.execCommand
+            const textArea = document.createElement('textarea');
+            textArea.value = text;
+            textArea.style.position = 'fixed';
+            textArea.style.opacity = '0';
+            document.body.appendChild(textArea);
+            textArea.select();
+            const copied = document.execCommand('copy');
+            document.body.removeChild(textArea);
+            return copied;
+          }
+        } catch (error) {
+          console.error('Error writing to clipboard:', error);
+          return false;
+        }
+      },
+
+      /**
+       * Open the current page in the admin editor
+       * @returns {Promise<boolean>}
+       */
+      openInAdmin: (): boolean => {
+        try {
+          const win = window as unknown as WindowWithAlfred;
+          if (!requireShopify()) return false;
+
+          const shopName = win.Alfred.getShopName();
+          const { p, rid } = win.__st ?? {};
+          let url = '';
+
+          if (p && ['home', 'cart'].includes(p)) {
+            url = `https://admin.shopify.com/store/${shopName}`;
+          } else if (p && rid && ['product', 'collection', 'page', 'article'].includes(p)) {
+            url = `https://admin.shopify.com/store/${shopName}/${p}s/${rid}`;
+          } else {
+            Toast.error('Page type not supported');
+            return false;
+          }
+
+          Toast.success('Opening admin...');
+          window.open(url, '_blank');
+
+          track('storefront.shortcuts.admin_open', pageMetadata(p || 'other'));
+
+          return true;
+        } catch (error) {
+          return handleError(error, 'Error opening in admin:', 'Failed to open admin');
+        }
+      },
+
+      /**
+       * Open the current page in the customizer
+       * @returns {Promise<boolean>}
+       */
+      openInCustomizer: (): boolean => {
+        try {
+          const win = window as unknown as WindowWithAlfred;
+          if (!requireShopify()) return false;
+
+          const themeId = win.Shopify?.theme?.id;
+          const shopName = win.Alfred.getShopName();
+          const currentUrl = new URL(window.location.href);
+          const viewParam = currentUrl.searchParams.get('view');
+          const rawPath = viewParam ? `${window.location.pathname}?view=${viewParam}` : window.location.pathname;
+          const previewPath = rawPath ? encodeURIComponent(rawPath) : '';
+          const customizerUrl = previewPath
+            ? `https://admin.shopify.com/store/${shopName}/themes/${themeId}/editor?previewPath=${previewPath}`
+            : `https://admin.shopify.com/store/${shopName}/themes/${themeId}/editor`;
+
+          Toast.success('Opening customizer...');
+          window.open(customizerUrl, '_blank');
+
+          track('storefront.shortcuts.customizer_open', pageMetadata());
+
+          return true;
+        } catch (error) {
+          return handleError(error, 'Error opening in customizer:', 'Failed to open in customizer');
+        }
+      },
+
+      /**
+       * Fetch and copy product JSON to clipboard
+       * @returns {Promise<boolean>}
+       */
+      copyProductJson: async (): Promise<boolean> => {
+        try {
+          const win = window as unknown as WindowWithAlfred;
+          if (!requireShopify()) return false;
+
+          // Check if this is a product page
+          if (!window.location.pathname.includes('/products/')) {
+            Toast.error('Not a product page');
+            return false;
+          }
+
+          const url = new URL(window.location.href);
+          const pathname = url.pathname.replace(/\/$/, '');
+          const jsonUrl = `${url.origin}${pathname}.js`;
+
+          const response = await fetch(jsonUrl);
+
+          if (!response.ok) {
+            Toast.error('Failed to fetch product data');
+            return false;
+          }
+
+          const productData = (await response.json()) as unknown;
+          const copiedToClipboard = await win.Alfred.writeToClipboard(JSON.stringify(productData, null, 2));
+
+          // If successful, show toast and dispatch event for tracking
+          if (copiedToClipboard) {
+            Toast.success('Product JSON copied');
+            track('storefront.shortcuts.product_json_copy', pageMetadata('product'));
+          } else {
+            Toast.error('Failed to copy product JSON');
+          }
+
+          return copiedToClipboard;
+        } catch (error) {
+          return handleError(error, 'Error copying product JSON:', 'Failed to copy product JSON');
+        }
+      },
+
+      /**
+       * Fetch and copy cart JSON to clipboard
+       * @returns {Promise<boolean>}
+       */
+      copyCartJson: async (): Promise<boolean> => {
+        try {
+          const win = window as unknown as WindowWithAlfred;
+          if (!requireShopify()) return false;
+
+          // Fetch cart data using Shopify's cart.js API
+          const response = await fetch('/cart.js');
+
+          if (!response.ok) {
+            Toast.error('Failed to fetch cart data');
+            return false;
+          }
+
+          const cartData = (await response.json()) as unknown;
+          const copiedToClipboard = await win.Alfred.writeToClipboard(JSON.stringify(cartData, null, 2));
+
+          // If successful, show toast and dispatch event for tracking
+          if (copiedToClipboard) {
+            Toast.success('Cart JSON copied');
+            track('storefront.shortcuts.cart_json_copy', pageMetadata());
+          } else {
+            Toast.error('Failed to copy cart JSON');
+          }
+
+          return copiedToClipboard;
+        } catch (error) {
+          return handleError(error, 'Error copying cart JSON:', 'Failed to copy cart JSON');
+        }
+      },
+
+      /**
+       * Copy theme preview URL to clipboard
+       * @param {boolean} disablePreviewBar - Whether to disable the preview bar (adds pb=0)
+       * @returns {Promise<boolean>}
+       */
+      copyThemePreviewUrl: async (disablePreviewBar = false): Promise<boolean> => {
+        try {
+          const win = window as unknown as WindowWithAlfred;
+          if (!requireShopify()) return false;
+
+          const themeId = win.Shopify?.theme?.id ?? '';
+          const url = new URL(window.location.href);
+
+          // Add or update the preview_theme_id parameter
+          url.searchParams.set('preview_theme_id', themeId);
+
+          // Add pb=0 to disable preview bar if requested
+          if (disablePreviewBar) {
+            url.searchParams.set('pb', '0');
+          }
+
+          const copiedToClipboard = await win.Alfred.writeToClipboard(url.toString());
+
+          // If successful, show toast and dispatch event for tracking
+          if (copiedToClipboard) {
+            Toast.success('Preview URL copied!');
+            track('storefront.shortcuts.preview_url_copy', {
+              ...pageMetadata(),
+              disable_preview_bar: disablePreviewBar,
+              trigger: 'context_menu'
+            });
+          } else {
+            Toast.error('Failed to copy theme preview URL');
+          }
+
+          return copiedToClipboard;
+        } catch (error) {
+          return handleError(error, 'Error copying preview URL:', 'Failed to copy theme preview URL');
+        }
+      },
+
+      /**
+       * Exit theme preview by navigating to the current URL with an empty preview_theme_id
+       * @returns {boolean}
+       */
+      exitThemePreview: (): boolean => {
+        try {
+          const win = window as unknown as WindowWithAlfred;
+          if (!requireShopify()) return false;
+
+          // Check if the current theme is not the main/published theme
+          const role = win.Shopify?.theme?.role;
+          if (role === 'main') {
+            Toast.error('Not previewing a theme');
+            return false;
+          }
+
+          Toast.success('Exiting theme preview...');
+
+          // Track the action before navigation
+          track('storefront.shortcuts.preview_exit');
+
+          // Navigate to the current URL with an empty preview_theme_id to clear the preview
+          const url = new URL(window.location.href);
+          url.searchParams.set('preview_theme_id', '');
+          window.location.href = url.toString();
+
+          return true;
+        } catch (error) {
+          return handleError(error, 'Error exiting theme preview:', 'Failed to exit theme preview');
+        }
+      },
+
+      /**
+       * Clear the shopping cart
+       * @returns {Promise<boolean>}
+       */
+      clearCart: async (): Promise<boolean> => {
+        try {
+          if (!requireShopify()) return false;
+
+          Toast.success('Clearing cart...');
+
+          // Clear cart
+          const response = await fetch('/cart/clear');
+
+          if (!response.ok) {
+            Toast.error('Failed to clear cart');
+            return false;
+          }
+
+          Toast.success('Cart cleared');
+
+          // Track the action before reload
+          track('storefront.shortcuts.cart_clear', pageMetadata());
+
+          // Reload the page to reflect the empty cart
+          window.location.reload();
+          return true;
+        } catch (error) {
+          return handleError(error, 'Error clearing cart:', 'Failed to clear cart');
+        }
+      },
+
+      /**
+       * Open the current section in the code editor
+       * @returns {Promise<boolean>}
+       */
+      openSectionInCodeEditor: (): boolean => {
+        try {
+          const win = window as unknown as WindowWithAlfred;
+          if (!requireShopify()) return false;
+
+          // Use the last right-clicked element
+          const target = win.Alfred._lastRightClickedElement;
+
+          if (!target) {
+            Toast.error('Invalid section');
+            return false;
+          }
+
+          // Find the parent section element
+          const sectionElement = target.closest('.shopify-section');
+
+          if (!sectionElement) {
+            Toast.error('Invalid section');
+            return false;
+          }
+
+          // Extract section ID
+          const sectionId = sectionElement.id;
+          if (!sectionId?.includes('__')) {
+            Toast.error('Invalid section');
+            return false;
+          }
+
+          // Extract section name from the ID
+          // Handle both formats:
+          // 1. "shopify-section-template--<id>__rich_text" -> "rich_text"
+          // 2. "shopify-section-template--<id>__image_banner_zBNR7B" -> "image_banner"
+          const parts = sectionId.split('__');
+          if (parts.length < 2) {
+            Toast.error('Section not recognized');
+            return false;
+          }
+
+          // Get the part after __ and remove any unique identifier suffix
+          let sectionName = parts[1];
+
+          if (!sectionName) {
+            Toast.error('Section not recognized');
+            return false;
+          }
+
+          // Check if there are multiple sections with the same base pattern
+          const basePattern = parts[0] + '__';
+          const allSections = document.querySelectorAll(`[id^="${basePattern}"]`);
+
+          if (allSections.length > 1) {
+            // Multiple instances detected - remove the unique suffix after the last underscore
+            const lastUnderscore = sectionName.lastIndexOf('_');
+            if (lastUnderscore > 0) {
+              sectionName = sectionName.substring(0, lastUnderscore);
+            }
+          }
+
+          sectionName = sectionName.replace(/_/g, '-');
+
+          // If section name is "main", concatenate with the current page's ptype
+          if (sectionName === 'main') {
+            const pageType = win.__st?.p;
+            if (pageType) {
+              sectionName = `main-${pageType}`;
+            }
+          }
+
+          const shopName = win.Alfred.getShopName();
+          const themeId = win.Shopify?.theme?.id;
+
+          // Construct the code editor URL
+          const editorUrl = `https://admin.shopify.com/store/${shopName}/themes/${themeId}?key=sections/${sectionName}.liquid`;
+
+          // Open in new tab
+          window.open(editorUrl, '_blank');
+          Toast.success(`Opening ${sectionName}.liquid`);
+
+          track('storefront.shortcuts.code_editor_open', pageMetadata());
+
+          return true;
+        } catch (error) {
+          return handleError(error, 'Error opening section in editor:', 'Failed to open section in editor');
+        }
+      }
+    };
+
+    // Initialize the context menu listener
+    const win = window as unknown as WindowWithAlfred;
+    win.Alfred._initContextMenuListener();
+    win.Alfred._initThemeRequestHandler();
+
+    // Tell the content script the request handlers exist, so its relay can stop
+    // holding popup requests. Without this, a request posted before this script
+    // runs is silently lost and the popup reads the store as non-Shopify. Both
+    // scripts start at document_start in no fixed order, so also answer the
+    // content script's ping in case it wasn't listening yet.
+    const announceReady = () => window.postMessage({ type: 'alfred:main_world_ready' }, '*');
+    announceReady();
+    window.addEventListener('message', (event) => {
+      if (event.source === window && (event.data as { type?: string })?.type === 'alfred:main_world_ping')
+        announceReady();
+    });
+  }
+});

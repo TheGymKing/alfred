@@ -160,7 +160,6 @@ declare interface WindowWithAlfred {
     [key: string]: unknown;
   };
   Alfred: {
-    settings: AlfredSettings;
     Toast: unknown;
     _lastRightClickedElement: HTMLElement | null;
     _initContextMenuListener: () => void;

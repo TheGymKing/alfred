@@ -155,7 +155,7 @@ separates the three levels, so `action.split('.')` is always
      (`entrypoints/popup/utils/track.svelte.ts`), once per popup open.
    - Content scripts: `sendTrackEvent(action, metadata)`, which relays to the
      background and falls back to `trackAction`.
-   - The main-world script (`entrypoints/alfred-main-world.ts`): its
+   - The main-world script (`entrypoints/alfred-main-world.content.ts`): its
      `track(action, metadata)`, relayed through an `alfred:track` event.
      `main.content.ts` drops names that are not in the list.
 3. Keep metadata flat: values are strings, numbers, booleans or null. The

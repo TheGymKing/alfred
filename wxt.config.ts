@@ -57,10 +57,6 @@ export default defineConfig({
     host_permissions: ['<all_urls>'],
     web_accessible_resources: [
       {
-        resources: ['alfred-main-world.js'],
-        matches: ['<all_urls>']
-      },
-      {
         resources: ['libs/shopify-polaris.js'],
         matches: ['<all_urls>']
       },

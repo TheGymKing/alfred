@@ -1,4 +1,3 @@
-import { getSettings } from '@/utils/settings';
 import { sendTrackEvent } from '@/utils/analytics';
 import { ANALYTICS_ACTIONS, type AnalyticsAction } from '@/utils/analytics-actions';
 import { handleReturnUrlRedirect } from '@/utils/storefrontPasswordRedirect';
@@ -247,6 +246,8 @@ export default defineContentScript({
         mainWorldReadyResolve();
       }
     });
+    // The main-world script may have announced itself before this listener existed.
+    window.postMessage({ type: 'alfred:main_world_ping' }, '*');
 
     /**
      * Listen for messages from registered scripts,
@@ -1151,21 +1152,5 @@ export default defineContentScript({
     if (await handleReturnUrlRedirect()) {
       return; // Stop further execution since we're navigating away
     }
-
-    // Get settings before injecting the script
-    const settings = await getSettings();
-
-    await injectScript('/alfred-main-world.js', {
-      keepInDom: true
-    });
-
-    // Pass settings to main world via postMessage (avoids React hydration errors)
-    window.postMessage(
-      {
-        type: 'alfred:settings',
-        settings: settings ?? {}
-      },
-      '*'
-    );
   }
 });
