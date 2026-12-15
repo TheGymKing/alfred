@@ -6,7 +6,7 @@ const saved = ['document', 'HTMLElement'].map((k) => [k, g[k]] as const);
 const dom = parseHTML('<!doctype html><html><body></body></html>');
 Object.assign(g, { document: dom.document, HTMLElement: dom.HTMLElement });
 
-const { matchesQuery, applyFilter, selectMatching } = await import('../collection-filter');
+const { matchesQuery, applyFilter, selectMatching, getRows } = await import('../collection-filter');
 
 afterAll(() => {
   for (const [k, v] of saved) g[k] = v;
@@ -24,26 +24,27 @@ type Checkbox = HTMLElement & { checked: boolean };
 // Mirrors a manually sorted grid cell: a sortable row with a Polaris checkbox
 // and the product link. Linkedom has no shadow DOM, so the checkbox toggles on
 // its own click the way its inner input does in the admin.
-const render = (titles: string[]): HTMLElement[] => {
+const render = (titles: string[], tag = 's-checkbox'): HTMLElement[] => {
   dom.document.body.innerHTML = `<div class="_ItemsContainer_1gqnn_1">${titles
     .map(
       (title, i) => `
         <div role="button" aria-roledescription="sortable">
-          <s-checkbox label="Select ${title}"></s-checkbox>
+          <${tag} label="Select ${title}"></${tag}>
           <a href="/store/demo/products/${i}"><span>${title}</span></a>
         </div>`
     )
     .join('')}</div>`;
   const rows = [...dom.document.querySelectorAll<HTMLElement>('[aria-roledescription="sortable"]')];
   for (const row of rows) {
-    const checkbox = row.querySelector('s-checkbox') as Checkbox;
+    const checkbox = row.querySelector(tag) as Checkbox;
     checkbox.checked = false;
     checkbox.addEventListener('click', () => (checkbox.checked = !checkbox.checked));
   }
   return rows;
 };
 
-const checked = (rows: HTMLElement[]) => rows.map((row) => (row.querySelector('s-checkbox') as Checkbox).checked);
+const checked = (rows: HTMLElement[]) =>
+  rows.map((row) => (row.querySelector('s-checkbox, s-internal-checkbox') as Checkbox).checked);
 const hidden = (rows: HTMLElement[]) => rows.map((row) => row.hasAttribute('data-alfred-filtered-out'));
 
 describe('matchesQuery', () => {
@@ -92,4 +93,18 @@ describe('selectMatching', () => {
 
     expect(checked(rows)).toEqual([true, true, false, false]);
   });
+});
+
+describe('admin markup', () => {
+  // Late 2026 the admin renamed <s-checkbox> to <s-internal-checkbox>.
+  for (const tag of ['s-checkbox', 's-internal-checkbox']) {
+    it(`finds, filters and selects rows with <${tag}>`, () => {
+      const rows = render(TITLES, tag);
+      expect(getRows(dom.document)).toEqual(rows);
+      const matches = applyFilter(rows, 'black fleece');
+      expect(hidden(rows)).toEqual([false, false, true, true]);
+      selectMatching(rows, matches);
+      expect(checked(rows)).toEqual([true, true, false, false]);
+    });
+  }
 });

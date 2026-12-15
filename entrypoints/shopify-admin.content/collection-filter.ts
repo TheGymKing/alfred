@@ -8,6 +8,8 @@ const COLLECTION_PATH = /\/collections\/\d+\/?$/;
 // Rows only carry the sortable role and a selection checkbox when the
 // collection is sorted manually, which is also when Shopify's bulk Move shows.
 const ROW_SELECTOR = '[aria-roledescription="sortable"]';
+// The admin renamed <s-checkbox> to <s-internal-checkbox> in late 2026.
+const CHECKBOX_SELECTOR = 's-checkbox, s-internal-checkbox';
 
 const STYLES = `
   [${HIDDEN_ATTR}] {
@@ -20,8 +22,17 @@ const STYLES = `
     gap: var(--p-space-200);
     padding: 0 var(--p-space-400) var(--p-space-300);
   }
-  [${INJECTED_ATTR}] s-search-field {
+  [${INJECTED_ATTR}] [data-role="field"] {
     flex: 1 1 16rem;
+  }
+  [${INJECTED_ATTR}] input[data-role="field"] {
+    min-height: 2rem;
+    padding: 0 var(--p-space-300);
+    border: var(--p-border-width-0165, 1px) solid var(--p-color-input-border, #8a8a8a);
+    border-radius: var(--p-border-radius-200, 8px);
+    background: var(--p-color-input-bg-surface, #fdfdfd);
+    font: inherit;
+    font-size: var(--p-font-size-325, 13px);
   }
   /* Polaris buttons set their own display, which beats the hidden attribute. */
   [${INJECTED_ATTR}] [hidden] {
@@ -50,8 +61,8 @@ export const matchesQuery = (title: string, query: string): boolean => {
 };
 
 /** Product rows in the collection's item list, in display order. */
-const getRows = (root: ParentNode = document): HTMLElement[] =>
-  [...root.querySelectorAll<HTMLElement>(ROW_SELECTOR)].filter((row) => row.querySelector('s-checkbox'));
+export const getRows = (root: ParentNode = document): HTMLElement[] =>
+  [...root.querySelectorAll<HTMLElement>(ROW_SELECTOR)].filter((row) => row.querySelector(CHECKBOX_SELECTOR));
 
 /**
  * Reads a row's product title from its product link, falling back to the
@@ -60,7 +71,7 @@ const getRows = (root: ParentNode = document): HTMLElement[] =>
 const getTitle = (row: HTMLElement): string => {
   const link = row.querySelector('a[href*="/products/"]');
   if (link?.textContent?.trim()) return link.textContent.trim();
-  return (row.querySelector('s-checkbox')?.getAttribute('label') ?? '').replace(/^Select\s+/, '');
+  return (row.querySelector(CHECKBOX_SELECTOR)?.getAttribute('label') ?? '').replace(/^Select\s+/, '');
 };
 
 /**
@@ -92,7 +103,7 @@ const isChecked = (checkbox: SelectableCheckbox): boolean => {
  * own selection state and bulk actions bar update as if clicked.
  */
 const setChecked = (row: HTMLElement, checked: boolean) => {
-  const checkbox = row.querySelector<SelectableCheckbox>('s-checkbox');
+  const checkbox = row.querySelector<SelectableCheckbox>(CHECKBOX_SELECTOR);
   if (!checkbox || isChecked(checkbox) === checked) return;
   const input = checkbox.shadowRoot?.querySelector('input');
   (input ?? checkbox).click();
@@ -163,6 +174,7 @@ export const setupCollectionFilter = (ctx: ContentScriptContext) => {
       bar?.remove();
       bar = createBar();
       list.before(bar);
+      useNativeFieldIfNeeded(bar);
     }
 
     const matches = applyFilter(rows, query);
@@ -177,27 +189,49 @@ export const setupCollectionFilter = (ctx: ContentScriptContext) => {
     select.hidden = !filtering || !matches.length;
   };
 
+  const onInput = (e: Event) => {
+    // From Polaris the event is composed from the field's inner <input>.
+    const input = e.composedPath()[0];
+    query = input instanceof HTMLInputElement ? input.value : '';
+    update();
+    if (query.trim() && !trackedFilter) {
+      trackedFilter = true;
+      sendTrackEvent('admin.collection_items.filter');
+    }
+  };
+
+  /**
+   * Swaps in a plain search input when the admin doesn't define
+   * <s-search-field>, as it stopped defining <s-checkbox>. A defined Polaris
+   * element gets its shadow root as soon as it's connected.
+   */
+  const useNativeFieldIfNeeded = (bar: HTMLElement) => {
+    const field = bar.querySelector<HTMLElement>('s-search-field');
+    if (!field || field.shadowRoot) return;
+    const input = document.createElement('input');
+    input.type = 'search';
+    input.dataset.role = 'field';
+    input.placeholder = 'Filter by product title';
+    input.autocomplete = 'off';
+    input.setAttribute('aria-label', 'Filter collection items');
+    input.value = query;
+    input.addEventListener('input', onInput);
+    field.replaceWith(input);
+  };
+
   const createBar = (): HTMLElement => {
     const bar = document.createElement('div');
     bar.setAttribute(INJECTED_ATTR, '');
 
     const field = document.createElement('s-search-field');
+    field.dataset.role = 'field';
     field.setAttribute('label', 'Filter collection items');
     field.setAttribute('labelaccessibilityvisibility', 'exclusive');
     field.setAttribute('placeholder', 'Filter by product title');
     field.setAttribute('autocomplete', 'off');
     // Restores the query when React re-renders the list out from under the bar.
     field.setAttribute('value', query);
-    field.addEventListener('input', (e) => {
-      // The event is composed from the field's inner <input>.
-      const input = e.composedPath()[0];
-      query = input instanceof HTMLInputElement ? input.value : '';
-      update();
-      if (query.trim() && !trackedFilter) {
-        trackedFilter = true;
-        sendTrackEvent('admin.collection_items.filter');
-      }
-    });
+    field.addEventListener('input', onInput);
 
     const summary = document.createElement('span');
     summary.dataset.role = 'summary';
